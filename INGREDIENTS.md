@@ -35,4 +35,3 @@ Recaulk batches releases. Until one includes the Cocoa and IOKit recipes, use it
 ## Conformance deviations
 
 - no-standalone: The emulators require the separately installed Hypervisor framework and kernel extension on Mavericks.
-- hold: First release awaits HVF, Cocoa, virtio-9p and TCG boot checks on a MacBookPro10,1 running Mavericks. Until these pass, publish no package.
