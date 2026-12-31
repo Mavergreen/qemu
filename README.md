@@ -21,3 +21,22 @@ The release workflow installs both packages in a Mavericks VM and checks the com
 1. Boot a Linux guest with HVF and Cocoa. Verify firmware output and keyboard input, then shut the guest down cleanly.
 2. Share a temporary directory using `-virtfs local,path=/path/to/test,mount_tag=host,security_model=none,readonly=on`. In the guest, run `mount -t 9p -o trans=virtio,version=9p2000.L host /mnt` and compare a known file.
 3. Boot matching images with TCG on i386, aarch64, ppc and m68k. Record the QEMU version, machine, image and observed console output.
+
+For a repeatable Cocoa keyboard check, build a small test disk with NASM. In a fresh directory with the disk image, start QEMU on the prepared test Mac.
+
+```sh
+nasm -f bin acceptance/keyboard.asm -o key.img
+qemu-system-x86_64 -machine pc -accel hvf -cpu host -display cocoa -nic none \
+    -serial file:serial.out -drive file=key.img,format=raw,snapshot=on
+```
+
+Check that SeaBIOS and the entire keyboard prompt are visible, including the first line on a Retina screen. Press lowercase `k`. The guest should write `k` to `serial.out` and power off with QEMU exiting successfully.
+
+For the TCG checks use the TuxBoot 20241119 Buildroot kernels and ext4 images pinned in QEMU's `tests/functional/<target>/test_tuxrun.py`. Attach the uncompressed root filesystem as a virtio block device in snapshot mode and boot with `root=/dev/vda`. Look for `tuxtest login:` on the serial console.
+
+| Target | Image | Machine | CPU | Console |
+| --- | --- | --- | --- | --- |
+| i386 | i386 | q35 | coreduo | ttyS0 |
+| aarch64 | arm64 | virt | cortex-a57 | ttyAMA0 |
+| ppc | ppc32 | ppce500 | e500mc | ttyS0 |
+| m68k | m68k | virt | m68040 | ttyS0 |

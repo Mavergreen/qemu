@@ -1,0 +1,163 @@
+--- a/ui/cocoa.m
++++ b/ui/cocoa.m
+@@ -190,8 +190,7 @@
+     BOOL isAbsoluteEnabled;
+     CFMachPortRef eventsTap;
+     CGColorSpaceRef colorspace;
+-    CALayer *cursorLayer;
+-    QEMUCursor *cursor;
++    CGImageRef cursorImage;
+     int mouseX;
+     int mouseY;
+     bool mouseOn;
+@@ -251,13 +250,7 @@
+ #if MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_VERSION_14_0
+         [self setClipsToBounds:YES];
+ #endif
+-        [self setWantsLayer:YES];
+-        cursorLayer = [[CALayer alloc] init];
+-        [cursorLayer setAnchorPoint:CGPointMake(0, 1)];
+-        [cursorLayer setAutoresizingMask:kCALayerMaxXMargin |
+-                                         kCALayerMinYMargin];
+-        [[self layer] addSublayer:cursorLayer];
+-
++        /* Use view coordinates for both the framebuffer and guest cursor. */
+     }
+     return self;
+ }
+@@ -275,8 +268,7 @@
+     }
+
+     CGColorSpaceRelease(colorspace);
+-    [cursorLayer release];
+-    cursor_unref(cursor);
++    CGImageRelease(cursorImage);
+     [super dealloc];
+ }
+
+@@ -320,55 +312,58 @@
+     [NSCursor unhide];
+ }
+
+-- (void)setMouseX:(int)x y:(int)y on:(bool)on
++- (NSRect)cursorRect
++{
++    CGFloat height = CGImageGetHeight(cursorImage);
++    return NSMakeRect(mouseX, (CGFloat)screen.height - mouseY - height,
++                      CGImageGetWidth(cursorImage), height);
++}
++
++- (void)invalidateCursor
+ {
+-    CGPoint position;
++    if (cursorImage && mouseOn) {
++        [self setNeedsDisplayInRect:[self cursorRect]];
++    }
++}
+
++- (void)setMouseX:(int)x y:(int)y on:(bool)on
++{
++    [self invalidateCursor];
+     mouseX = x;
+     mouseY = y;
+     mouseOn = on;
+
+-    position.x = mouseX;
+-    position.y = screen.height - mouseY;
+-
+-    [CATransaction begin];
+-    [CATransaction setDisableActions:YES];
+-    [cursorLayer setPosition:position];
+-    [cursorLayer setHidden:!mouseOn];
+-    [CATransaction commit];
++    [self invalidateCursor];
+ }
+
+ - (void)setCursor:(QEMUCursor *)given_cursor
+ {
+-    CGDataProviderRef provider;
+-    CGImageRef image;
+-    CGRect bounds = CGRectZero;
+-
+-    cursor_unref(cursor);
+-    cursor = given_cursor;
+-
+-    if (!cursor) {
++    [self invalidateCursor];
++    CGImageRelease(cursorImage);
++    cursorImage = NULL;
++    if (!given_cursor) {
+         return;
+     }
+
+-    cursor_ref(cursor);
+-
+-    bounds.size.width = cursor->width;
+-    bounds.size.height = cursor->height;
+-
+-    provider = CGDataProviderCreateWithData(
+-        NULL,
+-        cursor->data,
+-        cursor->width * cursor->height * 4,
+-        NULL
+-    );
++    /* Snapshot the mutable pixels while setCursor holds the BQL. */
++    size_t stride = (size_t)given_cursor->width * 4;
++    CFDataRef pixels = CFDataCreate(NULL, (const UInt8 *)given_cursor->data,
++                                    stride * given_cursor->height);
++    if (!pixels) {
++        return;
++    }
++    CGDataProviderRef provider = CGDataProviderCreateWithCFData(pixels);
++    CFRelease(pixels);
++    if (!provider) {
++        return;
++    }
+
+-    image = CGImageCreate(
+-        cursor->width, //width
+-        cursor->height, //height
++    cursorImage = CGImageCreate(
++        given_cursor->width, //width
++        given_cursor->height, //height
+         8, //bitsPerComponent
+         32, //bitsPerPixel
+-        cursor->width * 4, //bytesPerRow
++        stride, //bytesPerRow
+         colorspace, //colorspace
+         kCGBitmapByteOrder32Little | kCGImageAlphaFirst, //bitmapInfo
+         provider, //provider
+@@ -378,12 +373,7 @@
+     );
+
+     CGDataProviderRelease(provider);
+-    [CATransaction begin];
+-    [CATransaction setDisableActions:YES];
+-    [cursorLayer setBounds:bounds];
+-    [cursorLayer setContents:(id)image];
+-    [CATransaction commit];
+-    CGImageRelease(image);
++    [self invalidateCursor];
+ }
+
+ - (void) drawRect:(NSRect) rect
+@@ -444,6 +434,10 @@
+             CGContextDrawImage (viewContextRef, cgrect(rectList[i]), clipImageRef);
+             CGImageRelease (clipImageRef);
+         }
++        if (cursorImage && mouseOn) {
++            CGContextDrawImage(viewContextRef, NSRectToCGRect([self cursorRect]),
++                               cursorImage);
++        }
+         CGImageRelease (imageRef);
+         CGDataProviderRelease(dataProviderRef);
+     }
+@@ -489,7 +483,7 @@
+ - (NSSize) screenSafeAreaSize
+ {
+     NSSize size = [[[self window] screen] frame].size;
+-    NSEdgeInsets insets = [[[self window] screen] safeAreaInsets];
++    NSEdgeInsets insets = RecaulkScreenSafeAreaInsets([[self window] screen]);
+     size.width -= insets.left + insets.right;
+     size.height -= insets.top + insets.bottom;
+     return size;

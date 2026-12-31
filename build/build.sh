@@ -58,7 +58,7 @@ tar -xf "$WORK/download/dtc-$rev.tar.gz" -C "$WORK/src/subprojects/dtc" --strip-
 for patchfile in components/qemu/patches/*.patch; do patch -d "$WORK/src" -p1 < "$patchfile"; done
 
 export CFLAGS="$CFLAGS -F$frameworks -ivfsoverlay $WORK/view/overlay.json"
-export OBJCFLAGS="$CFLAGS -Werror=objc-method-access -DRECAULK_OBJC_PROVIDER_graphics_port -DRECAULK_OBJC_PROVIDER_screen_safe_area"
+export OBJCFLAGS="$CFLAGS -Werror=objc-method-access -DRECAULK_OBJC_PROVIDER_graphics_port"
 export LDFLAGS="$LDFLAGS -F$frameworks"
 export PKG_CONFIG="pkg-config --static"
 cd "$WORK/obj"

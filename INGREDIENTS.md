@@ -6,7 +6,7 @@ Linux CI uses Shipyard's pinned MacOSX10.9.sdk and Sparkle, plus the compiler, l
 
 The build links static GLib, proxy-libintl, PCRE2, libffi, pixman and libslirp. Their version files carry archive hashes. Renovate tracks upstream versions. Changes to source archives require a matching hash before the build can pass. The SDK supplies zlib and iconv. Hypervisor is a separate required package, verified against its release checksums.
 
-Recaulk batches releases. Until one includes the screen provider and AppKit recipes, use its released materializer with the pinned source tree's recipes and build-objc.sh. Retire the source pin when the released archive includes both. The Darwin build patch limits upstream's Apple resource and signing commands to Mac build hosts. The Cocoa link patch selects the two Recaulk providers for system emulators.
+Recaulk batches releases. Until one includes the Cocoa and IOKit recipes, use its released materializer with the pinned source tree's recipes and build-objc.sh. Retire the source pin when the released archive includes both. The Darwin build patch limits upstream's Apple resource and signing commands to Mac build hosts. The Cocoa link patch selects the Recaulk graphics context provider for system emulators.
 
 ## Versioning
 
