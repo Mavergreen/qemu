@@ -44,18 +44,6 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "/^components/recaulk/version$/"
-      ],
-      "matchStrings": [
-        "^(?<currentValue>\\S+)\\s"
-      ],
-      "depNameTemplate": "Mavergreen/recaulk",
-      "datasourceTemplate": "github-releases",
-      "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": [
         "/^components/glib/version$/"
       ],
       "matchStrings": [
