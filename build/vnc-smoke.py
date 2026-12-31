@@ -1,5 +1,7 @@
 # platform: macOS-only -- the 10.9.5 guest includes Python 2.7
+import errno
 import os
+import struct
 import socket
 import subprocess
 import sys
@@ -16,14 +18,40 @@ try:
     for attempt in range(150):
         if vm.poll() is not None:
             raise RuntimeError("QEMU exited during startup")
-        if os.path.exists(path):
+        client = socket.socket(socket.AF_UNIX)
+        client.settimeout(5)
+        try:
+            client.connect(path)
             break
-        time.sleep(0.1)
-    client = socket.socket(socket.AF_UNIX)
-    client.settimeout(5)
-    client.connect(path)
-    if client.makefile("rb").read(12) != b"RFB 003.008\n":
+        except socket.error as exc:
+            client.close()
+            if exc.errno not in (errno.ENOENT, errno.ECONNREFUSED):
+                raise
+            time.sleep(0.1)
+    else:
+        raise RuntimeError("VNC listener timed out")
+    stream = client.makefile("rb")
+
+    def read(size):
+        data = stream.read(size)
+        if len(data) != size:
+            raise RuntimeError("short VNC response")
+        return data
+
+    greeting = read(12)
+    if greeting != b"RFB 003.008\n":
         raise RuntimeError("unexpected VNC greeting")
+    client.sendall(greeting)
+    if b"\x01" not in read(ord(read(1))):
+        raise RuntimeError("missing VNC security type None")
+    client.sendall(b"\x01")
+    if read(4) != b"\0" * 4:
+        raise RuntimeError("VNC negotiation failed")
+    client.sendall(b"\x01")
+    width, height = struct.unpack(">HH", read(24)[:4])
+    if not width or not height:
+        raise RuntimeError("empty VNC display")
+    stream.close()
     client.close()
     vm.stdin.write(b"quit\n")
     vm.stdin.close()

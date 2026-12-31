@@ -1,3 +1,3 @@
 VERSION=4.9.1
-URL=https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v$VERSION/libslirp-v$VERSION.tar.gz
-SHA256=3caff6e2de445f4995629d4929c55419f661b2b1d14f12481e155a71c1e8f811
+URL=https://distfiles.macports.org/libslirp/libslirp-$VERSION.tar.bz2
+SHA256=1bed745adf70f0a903c8101d6a3cd8beccbdf44ca05db1d60f290520b18e1fa4
