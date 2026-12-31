@@ -1,0 +1,2 @@
+VERSION  # Written by release.yml / resolve-version.sh as the build's resolved version.
+dist/  # CI stages release artifacts here for upload-artifact; assert-tree-clean ignores it.
