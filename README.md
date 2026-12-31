@@ -1,6 +1,6 @@
 # QEMU for Mavericks
 
-A port of QEMU 11 for Intel Macs running OS X 10.9.5. Install [Hypervisor for Mavericks](https://github.com/Mavergreen/hypervisor/releases) first. The installer checks its minimum version. Commands live in `/usr/local/mavergreen/bin`.
+A port of QEMU 11 for Intel Macs running OS X 10.9.5. Install [Hypervisor for Mavericks](https://github.com/Mavergreen/hypervisor/releases) first. The installer checks its minimum version. On a real Mac, enable [bare-metal opt-in](https://github.com/Mavergreen/hypervisor#bare-metal-opt-in) before using HVF. Commands live in `/usr/local/mavergreen/bin`.
 
 To open a Cocoa window and boot an x86-64 installer image, run
 
