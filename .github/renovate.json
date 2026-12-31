@@ -1,0 +1,138 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>Mavergreen/shipyard"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "clang22 N-1: release N of a family product is built by the previous clang22 release, so clang22 may itself depend on ninja without a cycle.",
+      "managerFilePatterns": [
+        "/^components/clang22/version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\S+)\\s*$"
+      ],
+      "depNameTemplate": "Mavergreen/clang-22",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-mavericks\\.(?<build>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^UPSTREAM_VERSION$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "qemu/qemu",
+      "datasourceTemplate": "github-tags",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/hypervisor/version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "Mavergreen/hypervisor",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/recaulk/version$/"
+      ],
+      "matchStrings": [
+        "^(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "Mavergreen/recaulk",
+      "datasourceTemplate": "github-releases",
+      "versioningTemplate": "regex:^(?<major>\\d{8})\\.(?<minor>\\d+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/glib/version$/"
+      ],
+      "matchStrings": [
+        "^VERSION=(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "GNOME/glib",
+      "datasourceTemplate": "github-tags"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/pixman/version$/"
+      ],
+      "matchStrings": [
+        "^VERSION=(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "pixman/pixman",
+      "datasourceTemplate": "gitlab-tags",
+      "extractVersionTemplate": "^pixman-(?<version>.+)$",
+      "registryUrlTemplate": "https://gitlab.freedesktop.org"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/slirp/version$/"
+      ],
+      "matchStrings": [
+        "^VERSION=(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "slirp/libslirp",
+      "datasourceTemplate": "gitlab-tags",
+      "extractVersionTemplate": "^v(?<version>.+)$",
+      "registryUrlTemplate": "https://gitlab.freedesktop.org"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/libffi/version$/"
+      ],
+      "matchStrings": [
+        "^VERSION=(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "libffi/libffi",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/pcre2/version$/"
+      ],
+      "matchStrings": [
+        "^VERSION=(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "PCRE2Project/pcre2",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^pcre2-(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^components/proxy-libintl/version$/"
+      ],
+      "matchStrings": [
+        "^VERSION=(?<currentValue>\\S+)\\s"
+      ],
+      "depNameTemplate": "frida/proxy-libintl",
+      "datasourceTemplate": "github-tags"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDepNames": [
+        "qemu/qemu"
+      ],
+      "allowedVersions": "/^11\\./",
+      "description": "Keep this port on QEMU 11 until the next major release passes a fresh Mavericks SDK audit."
+    }
+  ]
+}

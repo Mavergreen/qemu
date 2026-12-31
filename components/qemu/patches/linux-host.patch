@@ -1,0 +1,20 @@
+--- a/meson.build
++++ b/meson.build
+@@ -4445,7 +4445,7 @@
+   endif
+   foreach exe: execs
+     exe_name = exe['name']
+-    if host_os == 'darwin'
++    if host_os == 'darwin' and build_machine.system() == 'darwin'
+       exe_name += '-unsigned'
+     endif
+
+@@ -4458,7 +4458,7 @@
+                link_args: link_args,
+                win_subsystem: exe['win_subsystem'])
+
+-    if host_os == 'darwin'
++    if host_os == 'darwin' and build_machine.system() == 'darwin'
+       icon = 'pc-bios/qemu.rsrc'
+       build_input = [emulator, files(icon)]
+       install_input = [

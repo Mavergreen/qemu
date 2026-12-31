@@ -1,0 +1,7 @@
+--- a/block/file-posix.c
++++ b/block/file-posix.c
+@@ -2330,3 +2330,3 @@
+         ret = translate_err(ret);
+-#elif defined(__APPLE__) && (__MACH__)
++#elif defined(__APPLE__) && (__MACH__) && defined(F_PUNCHHOLE)
+         fpunchhole_t fpunchhole;

@@ -1,0 +1,15 @@
+--- a/meson.build
++++ b/meson.build
+@@ -4268,6 +4268,12 @@
+             '-DCONFIG_TARGET="@0@-config-target.h"'.format(target),
+   ]
+   link_args = emulator_link_args
++  if cocoa.found() and target.endswith('-softmmu')
++    link_args += [
++      '-Wl,-u,___recaulk_objc_activate_graphics_port',
++      '-Wl,-u,___recaulk_objc_activate_screen_safe_area',
++      meson.project_build_root() / '..' / 'runtime/lib/librecaulk-objc.a']
++  endif
+
+   target_inc = [include_directories('target' / config_target['TARGET_BASE_ARCH'])]
+   if host_os == 'linux'

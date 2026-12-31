@@ -1,0 +1,4 @@
+VERSION=0.4
+REPO=https://github.com/frida/proxy-libintl.git
+DIGEST=c03e1a74b17fa7ec467e110130775409e4828a4c
+SHA256=b2be1569c4e6b0131a446d857665a192674d36185e2fa534614eece0b0ea70c3

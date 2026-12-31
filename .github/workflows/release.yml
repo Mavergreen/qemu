@@ -1,0 +1,287 @@
+name: release
+
+on:
+  push:
+    branches-ignore: ['renovate/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      repackage:
+        description: "Publish a packaging-only .N+1 even though this declared state is released"
+        type: boolean
+        default: false
+      reconcile:
+        description: "Set by the nightly reconcile backstop; decided like a push (release-decision.sh)"
+        type: boolean
+        default: false
+      retry_of:
+        description: run id of the person-dispatched cut this run retries (set by retry-release)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    release-${{ (github.event_name == 'pull_request'
+                 || github.event_name == 'push' && github.ref == 'refs/heads/main')
+                && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      ver: ${{ steps.ver.outputs.ver }}
+      publish: ${{ steps.ver.outputs.publish }}
+      mode: ${{ steps.ver.outputs.mode }}
+      shipyard_version: ${{ steps.shipyard.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install mavericks-shipyard
+        id: shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+
+      - name: Version (upstream-mavericks.N) + publish decision
+        id: ver
+        env:
+          LOCAL_RELEASE: ${{ inputs.repackage }}
+          GH_TOKEN: ${{ github.token }}
+          RETRY_OF: ${{ inputs.retry_of }}
+        run: |
+          set -eu
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product qemu --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          echo "::notice title=release decision::$(tr '\n' ' ' < "$RUNNER_TEMP/decision")"
+          cat "$RUNNER_TEMP/decision"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          ver="$(get version)"; pub="$(get publish)"; mode="$(get mode)"
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product qemu --version "$ver" --sha "$GITHUB_SHA" \
+            --mode "$mode" --publishing "$pub"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product qemu --repo "$GITHUB_REPOSITORY" --as-main > "$RUNNER_TEMP/decision"
+            as_main_version="$(get as_main_version)"
+            as_main_mode="$(get as_main_mode)"
+            as_main_publish="$(get as_main_publish)"
+            sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product qemu --version "$as_main_version" --sha "$GITHUB_SHA" \
+              --mode "$as_main_mode" --publishing no --if-merged-publishes "$as_main_publish"
+            if [ "$as_main_publish" = yes ]; then ver=$as_main_version; mode=$as_main_mode; fi
+          fi
+          { echo "ver=$ver"; echo "publish=$pub"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [version-check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    outputs:
+      ver: ${{ steps.ver.outputs.ver }}
+      publish: ${{ steps.ver.outputs.publish }}
+      shipyard_version: ${{ needs.version-check.outputs.shipyard_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install mavericks-shipyard
+        uses: Mavergreen/shipyard/.github/actions/install@v1
+        with:
+          version: ${{ needs.version-check.outputs.shipyard_version }}
+
+      - name: Record the pre-build tree
+        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
+
+      - name: The version and publish decision version-check made
+        id: ver
+        env:
+          VER: ${{ needs.version-check.outputs.ver }}
+          PUB: ${{ needs.version-check.outputs.publish }}
+        run: |
+          set -eu
+          { echo "ver=$VER"; echo "publish=$PUB"; } >> "$GITHUB_OUTPUT"
+
+      - name: Build out of tree
+        run: echo "MAVERICKS_BUILD_ROOT=$RUNNER_TEMP/mm-build" >> "$GITHUB_ENV"
+
+      - name: clang22's Mach-O readers, for the steps that read what was built
+        run: |
+          set -eu
+          CL="$(sh build/fetch-clang22.sh)"
+          { echo "LIPO=$CL/bin/llvm-lipo"; echo "OTOOL=$CL/bin/llvm-otool"; echo "NM=$CL/bin/llvm-nm"; echo "STRINGS=$CL/bin/llvm-strings"; } >> "$GITHUB_ENV"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cpio ninja-build pkg-config python3-venv python3-setuptools python3-wheel gettext autoconf automake libtool
+          python3 -m venv --system-site-packages "$RUNNER_TEMP/host"
+          "$RUNNER_TEMP/host/bin/pip" install meson==1.11.1
+          echo "$RUNNER_TEMP/host/bin" >> "$GITHUB_PATH"
+      - name: Test the build checks
+        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh" --strict-host
+      - name: Build and package QEMU
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          printf '%s\n' "$VER" > VERSION
+          sh build/build.sh
+          sh build/package-pkg.sh
+          test -s "dist/qemu-$VER.pkg"
+
+      - name: The ingredient pins are declared consistently
+        run: sh "$SHIPYARD_SCRIPTS/check-ingredient-pins.sh"
+
+      - name: Release notes
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -eu
+          sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$VER" --version "$VER" \
+            --product "QEMU for Mavericks" --min-os 10.9.5 --out dist/RELEASE_NOTES.md
+
+      - name: Record the declared state in the notes
+        if: steps.ver.outputs.publish == 'yes'
+        run: |
+          set -eu
+          digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+          sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file dist/RELEASE_NOTES.md --digest "$digest"
+
+      - name: Unsigned stand-in feeds (never published)
+        if: steps.ver.outputs.publish != 'yes'
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: sh "$SHIPYARD_SCRIPTS/stand-in-feeds.sh" dist "$VER"
+
+      - name: EdDSA-sign the .pkg + write qemu.xml
+        if: steps.ver.outputs.publish == 'yes'
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -eu
+          printenv SPARKLE_PRIVATE_KEY | grep -q . || { echo "::error::SPARKLE_PRIVATE_KEY secret not set"; exit 1; }
+          PKG="dist/qemu-$VER.pkg"
+          [ -f "$PKG" ] || { echo "::error::no $PKG to sign"; exit 1; }
+          sh "$SHIPYARD_SCRIPTS/sign_and_appcast.sh" \
+            --product qemu --feed-dir dist \
+            --channel-title "QEMU for Mavericks" --version "$VER" \
+            --pkg-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/$VER/$(basename "$PKG")" \
+            --notes-file dist/RELEASE_NOTES.md --pkg "$PKG" --min-os 10.9.5
+
+      - name: Artifact conformance
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          set -eu
+          facts="$(sh "$SHIPYARD_SCRIPTS/artifact-facts.sh" dist "$VER")"
+          printf '%s\n' "$facts" | sh "$SHIPYARD_SCRIPTS/check-artifact-conformance.sh"
+
+      - name: The feed is an upgrade on its line
+        if: steps.ver.outputs.publish == 'yes'
+        env:
+          VER: ${{ steps.ver.outputs.ver }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          [ -f dist/qemu.xml ] || { echo "::error::no dist/qemu.xml"; exit 1; }
+          sh "$SHIPYARD_SCRIPTS/assert_appcast_upgradeable.sh" --appcast dist/qemu.xml \
+            --version "$VER"
+
+      - name: The build must not have written into the source tree
+        run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qemu
+          if-no-files-found: error
+          path: dist/*
+
+  on-mavericks:
+    needs: [build]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: qemu
+          path: dist
+      - uses: Mavergreen/shipyard/.github/actions/install@v1
+        with:
+          version: ${{ needs.build.outputs.shipyard_version }}
+      - name: Fetch required framework
+        run: sh build/fetch-hypervisor.sh prerequisites
+      - name: Install and verify this run's pkg on Mac OS X 10.9.5
+        uses: Mavergreen/mavericks-vm@v1
+        env:
+          VER: ${{ needs.build.outputs.ver }}
+        with:
+          image-key: ${{ secrets.MAVERICKS_VM_KEY }}
+          envs: VER
+          copyback: false
+          debug-on-error: true
+          run: |
+            set -eu
+            sh build/on-mavericks.sh "$VER"
+
+  scan:
+    needs: [build]
+    if: always() && needs.build.result == 'success' && (needs.build.outputs.publish == 'yes' || github.event_name == 'pull_request')
+    permissions:
+      actions: read
+      contents: read
+    uses: Mavergreen/shipyard/.github/workflows/scan-for-key.yml@v1
+    with:
+      artifact: qemu
+    secrets:
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+
+  publish:
+    needs: [version-check, build, scan, on-mavericks]
+    if: needs.version-check.outputs.publish == 'yes' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
+    with:
+      version: ${{ needs.version-check.outputs.ver }}
+      artifact: qemu
+      product: qemu
+      release-mode: ${{ needs.version-check.outputs.mode }}
+
+  retry:
+    needs: [version-check, publish]
+    if: always() && (needs.publish.result == 'failure' || (needs.publish.result == 'skipped' && needs.version-check.outputs.publish == 'yes'))
+    permissions:
+      contents: read
+      actions: write
+    uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
+    with:
+      version: ${{ needs.version-check.outputs.ver }}
+      publish-result: ${{ needs.publish.result }}
+      publishing: ${{ needs.version-check.outputs.publish }}
+
+  required:
+    name: required (release)
+    if: always()
+    needs: [version-check, build, on-mavericks, scan, publish, retry]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: Mavergreen/shipyard/.github/actions/required-gate@v1
+        with:
+          needs: ${{ toJSON(needs) }}

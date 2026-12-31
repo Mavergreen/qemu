@@ -1,0 +1,4 @@
+The QEMU updater uses the generic macOS application icon. This community
+build avoids using upstream branding. When an original Mavergreen QEMU
+icon is available, pass it to build_updater.sh with --icon and remove
+--generic-icon.
