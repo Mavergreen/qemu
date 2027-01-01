@@ -24,7 +24,5 @@ for arch in x86_64 i386 aarch64 ppc m68k; do
         /usr/bin/python build/vnc-smoke.py "$exe" "$tmp"
     fi
 done
-"$bin/qemu-img" create -f qcow2 "$tmp/test.qcow2" 16M
-"$bin/qemu-img" info "$tmp/test.qcow2" > "$tmp/info"
-grep 'file format: qcow2' "$tmp/info"
+sh build/check-images.sh "$bin" "$tmp"
 "$bin/qemu-nbd" --version

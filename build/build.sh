@@ -66,6 +66,8 @@ cd "$WORK/obj"
   --prefix="$PREFIX" --disable-download --disable-docs --disable-werror --without-default-features \
   --target-list=x86_64-softmmu,i386-softmmu,aarch64-softmmu,ppc-softmmu,m68k-softmmu \
   --enable-system --enable-tools --enable-tcg --enable-hvf --enable-cocoa --enable-pixman \
+  --enable-bochs --enable-cloop --enable-dmg --enable-parallels --enable-qcow1 --enable-qed \
+  --enable-vdi --enable-vhdx --enable-vmdk --enable-vpc --enable-vvfat \
   --enable-fdt=internal --enable-install-blobs --enable-slirp --enable-virtfs --enable-vnc
 make -j"$JOBS" install DESTDIR="$WORK/install"
 root="$WORK/install$PREFIX"

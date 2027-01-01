@@ -10,13 +10,22 @@ qemu-system-x86_64 -accel hvf -display cocoa -m 2048 -cdrom installer.iso
 
 Use `-accel tcg` for software emulation. The package targets x86_64, i386, aarch64, ppc and m68k and includes qemu-img and qemu-nbd. The x86_64 emulator requires Hypervisor.framework even for TCG. VNC, user networking and virtio-9p are enabled.
 
+### Disk images
+
+The emulators and qemu-img support VMDK, VDI, VHD (vpc), VHDX, Parallels, QCOW, QED, Bochs, cloop, DMG and vvfat in addition to raw and qcow2. To convert a VMware disk to a new qcow2 image and compare its contents, run
+
+```sh
+qemu-img convert -f vmdk -O qcow2 disk.vmdk disk.qcow2
+qemu-img compare -f vmdk -F qcow2 disk.vmdk disk.qcow2
+```
+
 ## Building
 
 Use the Linux build environment in [.github/workflows/release.yml](.github/workflows/release.yml). Set `SHIPYARD_SCRIPTS` to Shipyard's scripts directory and `MAVERICKS_BUILD_ROOT` to an absolute scratch directory. Run `sh build/build.sh` then `sh build/package-pkg.sh`. See [INGREDIENTS.md](INGREDIENTS.md) for pins.
 
 ## Acceptance
 
-The release workflow installs both packages in a Mavericks VM and checks the commands, accelerators, devices and qcow2 operations. Before publishing a first build, also test the package on a MacBookPro10,1 running 10.9.5.
+The release workflow installs both packages in a Mavericks VM and checks the commands, accelerators, devices, disk drivers, qcow2 creation and a raw-to-VMDK-to-raw round trip. Before publishing a first build, also test the package on a MacBookPro10,1 running 10.9.5.
 
 1. Boot a Linux guest with HVF and Cocoa. Verify firmware output and keyboard input, then shut the guest down cleanly.
 2. Share a temporary directory using `-virtfs local,path=/path/to/test,mount_tag=host,security_model=none,readonly=on`. In the guest, run `mount -t 9p -o trans=virtio,version=9p2000.L host /mnt` and compare a known file.
